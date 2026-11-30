@@ -10,7 +10,7 @@
 // self-hosted collector deployments.
 //
 // Ordering constraint: callers MUST invoke InitProviders before any code that
-// captures global.GetLoggerProvider() at construction time (e.g. the
+// captures otel.GetLoggerProvider() at construction time (e.g. the
 // kubescape/go-logger structuredlogger). Once InitProviders returns the global
 // TracerProvider, LoggerProvider, and MeterProvider are set.
 package otelsetup
@@ -30,7 +30,6 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
-	"go.opentelemetry.io/otel/log/global"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
@@ -121,7 +120,7 @@ func InitProviders(ctx context.Context, cfg ProviderConfig) (shutdown func(conte
 			sdklog.WithProcessor(sdklog.NewBatchProcessor(logExporter)),
 			sdklog.WithProcessor(ringBuf),
 		)
-		global.SetLoggerProvider(logProvider)
+		otel.SetLoggerProvider(logProvider)
 	}
 
 	// --- MeterProvider ---

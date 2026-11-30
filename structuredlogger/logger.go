@@ -9,7 +9,7 @@ import (
 
 	"github.com/kubescape/go-logger/helpers"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
-	"go.opentelemetry.io/otel/log/global"
+	"go.opentelemetry.io/otel"
 )
 
 const LoggerName string = "slog"
@@ -31,7 +31,7 @@ func NewStructuredLogger() *StructuredLogger {
 	})
 
 	// Create OpenTelemetry handler for OTel integration
-	loggerProvider := global.GetLoggerProvider()
+	loggerProvider := otel.GetLoggerProvider()
 	otelHandler := otelslog.NewHandler(LoggerName, otelslog.WithLoggerProvider(loggerProvider))
 
 	// Use MultiHandler to write to both stdout and OTel
