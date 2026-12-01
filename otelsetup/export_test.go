@@ -12,7 +12,6 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
-	"go.opentelemetry.io/otel/log/global"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	"go.opentelemetry.io/otel/trace"
 	collectorlog "go.opentelemetry.io/proto/otlp/collector/logs/v1"
@@ -45,11 +44,11 @@ func TestInitProviders_LogBatchExport(t *testing.T) {
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 
-	previousLogs := global.GetLoggerProvider()
+	previousLogs := otel.GetLoggerProvider()
 	previousTraces := otel.GetTracerProvider()
 	previousPropagator := otel.GetTextMapPropagator()
 	t.Cleanup(func() {
-		global.SetLoggerProvider(previousLogs)
+		otel.SetLoggerProvider(previousLogs)
 		otel.SetTracerProvider(previousTraces)
 		otel.SetTextMapPropagator(previousPropagator)
 	})
@@ -66,7 +65,7 @@ func TestInitProviders_LogBatchExport(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = shutdown(context.Background()) })
-	provider, ok := global.GetLoggerProvider().(*sdklog.LoggerProvider)
+	provider, ok := otel.GetLoggerProvider().(*sdklog.LoggerProvider)
 	require.True(t, ok)
 	logger := provider.Logger("export-test")
 	traceID, spanID := trace.TraceID{1}, trace.SpanID{2}
