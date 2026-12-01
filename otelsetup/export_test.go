@@ -203,5 +203,5 @@ func (p *recordingProcessor) OnEmit(_ context.Context, r *sdklog.Record) error {
 	return nil
 }
 func (p *recordingProcessor) Enabled(_ context.Context, _ sdklog.EnabledParameters) bool { return true }
-func (p *recordingProcessor) Shutdown(_ context.Context) error                           { return nil }
-func (p *recordingProcessor) ForceFlush(_ context.Context) error                         { return nil }
+func (p *recordingProcessor) Shutdown(_ context.Context) error                            { return nil }
+func (p *recordingProcessor) ForceFlush(_ context.Context) error                          { return nil }
