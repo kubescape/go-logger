@@ -8,9 +8,17 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestInitOtelWithoutBackendIsNoop(t *testing.T) {
+func resetOtel(t *testing.T) {
 	otelBackend.Store(nil)
-	t.Cleanup(func() { otelBackend.Store(nil) })
+	otelActive.Store(nil)
+	t.Cleanup(func() {
+		otelBackend.Store(nil)
+		otelActive.Store(nil)
+	})
+}
+
+func TestInitOtelWithoutBackendIsNoop(t *testing.T) {
+	resetOtel(t)
 
 	ctx := InitOtel("svc", "v1", "account", "cluster", url.URL{Host: "collector:4317"})
 	assert.NotNil(t, ctx)
@@ -18,8 +26,7 @@ func TestInitOtelWithoutBackendIsNoop(t *testing.T) {
 }
 
 func TestInitOtelDelegatesToRegisteredBackend(t *testing.T) {
-	otelBackend.Store(nil)
-	t.Cleanup(func() { otelBackend.Store(nil) })
+	resetOtel(t)
 
 	type ctxKey struct{}
 	var gotArgs []string
@@ -41,4 +48,35 @@ func TestInitOtelDelegatesToRegisteredBackend(t *testing.T) {
 
 	ShutdownOtel(ctx)
 	assert.Equal(t, ctx, shutdownCtx)
+}
+
+func TestShutdownOtelStopsTheBackendInitOtelUsed(t *testing.T) {
+	resetOtel(t)
+
+	var shutdowns []string
+	backend := func(name string) OtelBackend {
+		return OtelBackend{
+			Init: func(string, string, string, string, url.URL) context.Context {
+				return context.Background()
+			},
+			Shutdown: func(context.Context) { shutdowns = append(shutdowns, name) },
+		}
+	}
+
+	RegisterOtelBackend(backend("first"))
+	ctx := InitOtel("svc", "v1", "account", "cluster", url.URL{})
+	RegisterOtelBackend(backend("second"))
+
+	ShutdownOtel(ctx)
+	ShutdownOtel(ctx) // a second call does nothing
+	assert.Equal(t, []string{"first"}, shutdowns)
+}
+
+func TestShutdownOtelWithoutInitOtelIsNoop(t *testing.T) {
+	resetOtel(t)
+
+	called := false
+	RegisterOtelBackend(OtelBackend{Shutdown: func(context.Context) { called = true }})
+	ShutdownOtel(context.Background())
+	assert.False(t, called)
 }

@@ -10,22 +10,28 @@ import (
 	_ "github.com/kubescape/go-logger/uptracesetup"
 	"github.com/stretchr/testify/assert"
 	"go.opentelemetry.io/otel"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 // TestImportRegistersBackend checks that a blank import is enough for the
 // root package's InitOtel to configure OpenTelemetry through uptrace, which is
 // what existing callers of logger.InitOtel rely on.
 func TestImportRegistersBackend(t *testing.T) {
-	_, isSDK := otel.GetTracerProvider().(*sdktrace.TracerProvider)
-	assert.False(t, isSDK, "tracer provider configured before InitOtel")
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(tracenoop.NewTracerProvider())
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+
+	_, span := otel.Tracer("test").Start(context.Background(), "before")
+	assert.False(t, span.IsRecording(), "spans recorded before InitOtel")
+	span.End()
 
 	ctx := logger.InitOtel("svc", "v1", "account", "cluster", url.URL{Host: "127.0.0.1:1"})
-
-	_, isSDK = otel.GetTracerProvider().(*sdktrace.TracerProvider)
-	assert.True(t, isSDK, "logger.InitOtel did not configure the uptrace tracer provider")
-
 	shutdownCtx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	logger.ShutdownOtel(shutdownCtx)
+	defer logger.ShutdownOtel(shutdownCtx)
+
+	_, span = otel.Tracer("test").Start(ctx, "after")
+	defer span.End()
+	assert.True(t, span.IsRecording(), "logger.InitOtel did not configure the uptrace tracer provider")
+	assert.True(t, span.SpanContext().IsValid())
 }

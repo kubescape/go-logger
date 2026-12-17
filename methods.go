@@ -132,7 +132,13 @@ type OtelBackend struct {
 	Shutdown func(ctx context.Context)
 }
 
-var otelBackend atomic.Pointer[OtelBackend]
+var (
+	// otelBackend is the registered backend InitOtel uses.
+	otelBackend atomic.Pointer[OtelBackend]
+	// otelActive is the backend the last InitOtel call configured; ShutdownOtel
+	// stops that one, even if another backend was registered since.
+	otelActive atomic.Pointer[OtelBackend]
+)
 
 // RegisterOtelBackend sets the backend InitOtel and ShutdownOtel delegate to.
 // A later call replaces an earlier one. Backends call it from their init.
@@ -169,13 +175,15 @@ func InitOtel(serviceName, version, accountId, clusterName string, collectorUrl 
 		L().Warning("logger.InitOtel: no OpenTelemetry backend registered, telemetry is not configured; import _ \"github.com/kubescape/go-logger/uptracesetup\" in the main package")
 		return context.Background()
 	}
+	otelActive.Store(backend)
 	return backend.Init(serviceName, version, accountId, clusterName, collectorUrl)
 }
 
-// ShutdownOtel flushes and stops the registered OtelBackend. It does nothing
-// when no backend is registered.
+// ShutdownOtel flushes and stops the backend that InitOtel configured, even if
+// another backend was registered since. It does nothing when InitOtel did not
+// configure a backend.
 func ShutdownOtel(ctx context.Context) {
-	if backend := otelBackend.Load(); backend != nil && backend.Shutdown != nil {
+	if backend := otelActive.Swap(nil); backend != nil && backend.Shutdown != nil {
 		backend.Shutdown(ctx)
 	}
 }
