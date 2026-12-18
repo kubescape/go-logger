@@ -36,6 +36,14 @@ jobs:
     - name: Build
       run: go build -v ./...
 
+    # -tags nouptrace leaves uptrace and the OTel exporters out of the root
+    # package; TestRootPackageDoesNotImportOtelExporters only builds with it.
+    - name: Test race (nouptrace)
+      run: go test -v -race -tags nouptrace ./...
+
+    - name: Build (nouptrace)
+      run: go build -v -tags nouptrace ./...
+
     - name: golangci-lint
       continue-on-error: true
       uses: golangci/golangci-lint-action@v3

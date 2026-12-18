@@ -121,10 +121,13 @@ func ListLoggersNames() []string {
 }
 
 // OtelBackend is an OpenTelemetry setup that InitOtel and ShutdownOtel
-// delegate to. The root package does not configure OpenTelemetry itself, so
-// that binaries which only log do not link the OTel SDK and exporters.
-// The uptrace setup registers itself as the backend when its package is
-// imported:
+// delegate to.
+//
+// In a default build InitOtel falls back to the uptrace setup when no backend
+// is registered, so InitOtel and ShutdownOtel behave as they always have.
+// Building with -tags nouptrace leaves the uptrace distro, the OpenTelemetry
+// SDK and the OTLP exporters out of the root package; such a build gets the
+// uptrace setup only if it imports it explicitly:
 //
 //	import _ "github.com/kubescape/go-logger/uptracesetup"
 type OtelBackend struct {
@@ -147,13 +150,13 @@ func RegisterOtelBackend(backend OtelBackend) {
 }
 
 // InitOtel configures OpenTelemetry to export data to OTEL_COLLECTOR_SVC
-// through the registered OtelBackend. Import the uptrace backend once in the
-// main package to enable it:
+// through the registered OtelBackend or, when none is registered, the uptrace
+// setup in a default build. It is required to call ShutdownOtel on the context at the end of the
+// main.
 //
-//	import _ "github.com/kubescape/go-logger/uptracesetup"
-//
-// Without a registered backend InitOtel logs a warning and configures nothing.
-// It is required to call ShutdownOtel on the context at the end of the main.
+// In a build with -tags nouptrace and no backend registered (no import of
+// github.com/kubescape/go-logger/uptracesetup), InitOtel logs a warning,
+// configures nothing and returns context.Background().
 //
 //	func main() {
 //	  // configure otel
@@ -171,8 +174,11 @@ func RegisterOtelBackend(backend OtelBackend) {
 //	}
 func InitOtel(serviceName, version, accountId, clusterName string, collectorUrl url.URL) context.Context {
 	backend := otelBackend.Load()
+	if backend == nil {
+		backend = defaultOtelBackend
+	}
 	if backend == nil || backend.Init == nil {
-		L().Warning("logger.InitOtel: no OpenTelemetry backend registered, telemetry is not configured; import _ \"github.com/kubescape/go-logger/uptracesetup\" in the main package")
+		L().Warning("logger.InitOtel: built with -tags nouptrace and no OpenTelemetry backend registered, telemetry is not configured; import _ \"github.com/kubescape/go-logger/uptracesetup\" in the main package")
 		return context.Background()
 	}
 	otelActive.Store(backend)

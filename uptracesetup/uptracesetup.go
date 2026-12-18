@@ -1,14 +1,15 @@
-// Package uptracesetup configures OpenTelemetry with the uptrace distro and
-// exports traces, metrics and logs to an OTLP collector.
+// Package uptracesetup registers the uptrace OpenTelemetry setup as the
+// backend of logger.InitOtel and logger.ShutdownOtel.
 //
-// It lives outside the root package so that binaries which only log do not
-// link the OpenTelemetry SDK and exporters. Importing it registers it as the
-// backend of logger.InitOtel and logger.ShutdownOtel, so existing callers
-// only need a blank import in their main package:
+// A default build does not need it: the root package registers the same
+// setup itself. It is the opt-in for builds with -tags nouptrace, which leave
+// the uptrace distro, the OpenTelemetry SDK and the OTLP exporters out of the
+// root package. Such a build imports it once in its main package to keep
+// telemetry:
 //
 //	import _ "github.com/kubescape/go-logger/uptracesetup"
 //
-// New code can call InitOtel and ShutdownOtel from this package directly.
+// InitOtel and ShutdownOtel can also be called from this package directly.
 package uptracesetup
 
 import (
@@ -16,14 +17,13 @@ import (
 	"net/url"
 
 	logger "github.com/kubescape/go-logger"
-	"github.com/uptrace/uptrace-go/uptrace"
-	"go.opentelemetry.io/otel/attribute"
+	"github.com/kubescape/go-logger/internal/uptraceotel"
 )
 
 func init() {
 	logger.RegisterOtelBackend(logger.OtelBackend{
-		Init:     InitOtel,
-		Shutdown: ShutdownOtel,
+		Init:     uptraceotel.InitOtel,
+		Shutdown: uptraceotel.ShutdownOtel,
 	})
 }
 
@@ -32,32 +32,10 @@ func init() {
 // path "1", which is the DSN form uptrace expects. It is required to call
 // ShutdownOtel at the end of the main.
 func InitOtel(serviceName, version, accountId, clusterName string, collectorUrl url.URL) context.Context {
-	ctx := context.Background()
-	if collectorUrl.Scheme == "" {
-		collectorUrl.Scheme = "http"
-	}
-	if collectorUrl.User == nil {
-		collectorUrl.User = url.User("t")
-	}
-	if collectorUrl.Path == "" {
-		collectorUrl.Path = "1"
-	}
-	attrs := []attribute.KeyValue{
-		attribute.String("account.id", accountId),
-		attribute.String("cluster.name", clusterName),
-	}
-
-	uptrace.ConfigureOpentelemetry(
-		uptrace.WithDSN(collectorUrl.String()),
-		uptrace.WithServiceName(serviceName),
-		uptrace.WithServiceVersion(version),
-		uptrace.WithResourceAttributes(attrs...),
-	)
-
-	return ctx
+	return uptraceotel.InitOtel(serviceName, version, accountId, clusterName, collectorUrl)
 }
 
 // ShutdownOtel flushes and stops the providers InitOtel configured.
 func ShutdownOtel(ctx context.Context) {
-	_ = uptrace.Shutdown(ctx)
+	uptraceotel.ShutdownOtel(ctx)
 }

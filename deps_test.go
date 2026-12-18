@@ -1,3 +1,5 @@
+//go:build nouptrace
+
 package logger
 
 import (
@@ -6,9 +8,10 @@ import (
 	"testing"
 )
 
-// heavyOtelPrefixes are import paths the root package must not link: the
-// uptrace distro and the OpenTelemetry SDK and exporters it pulls in. Callers
-// that want them import github.com/kubescape/go-logger/uptracesetup.
+// heavyOtelPrefixes are import paths the root package must not link in a
+// build with -tags nouptrace: the uptrace distro and the OpenTelemetry SDK and
+// exporters it pulls in. Such builds that want them import
+// github.com/kubescape/go-logger/uptracesetup.
 var heavyOtelPrefixes = []string{
 	"github.com/uptrace/uptrace-go",
 	"go.opentelemetry.io/otel/exporters/",
@@ -17,12 +20,14 @@ var heavyOtelPrefixes = []string{
 }
 
 // TestRootPackageDoesNotImportOtelExporters guards the import cone of the root
-// package: every package it imports is linked into every binary that uses
-// go-logger, so the OTel exporter stack must stay out of it.
+// package under -tags nouptrace: every package it imports is linked into every
+// binary that uses go-logger, so the OTel exporter stack must stay out of it.
+// The file only builds with the tag, and go list gets the same tag, so the
+// subprocess checks the build configuration this test runs in.
 func TestRootPackageDoesNotImportOtelExporters(t *testing.T) {
-	out, err := exec.Command("go", "list", "-deps", ".").CombinedOutput()
+	out, err := exec.Command("go", "list", "-tags", "nouptrace", "-deps", ".").CombinedOutput()
 	if err != nil {
-		t.Fatalf("go list -deps .: %v\n%s", err, out)
+		t.Fatalf("go list -tags nouptrace -deps .: %v\n%s", err, out)
 	}
 	var found []string
 	for _, pkg := range strings.Fields(string(out)) {
@@ -34,7 +39,7 @@ func TestRootPackageDoesNotImportOtelExporters(t *testing.T) {
 		}
 	}
 	if len(found) > 0 {
-		t.Fatalf("root package github.com/kubescape/go-logger imports %d heavy OpenTelemetry packages:\n  %s",
+		t.Fatalf("with -tags nouptrace, root package github.com/kubescape/go-logger imports %d heavy OpenTelemetry packages:\n  %s",
 			len(found), strings.Join(found, "\n  "))
 	}
 }

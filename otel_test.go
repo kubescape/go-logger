@@ -8,12 +8,18 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// resetOtel clears the registered, active and default backends for one test
+// and restores them afterwards, so the default build's uptrace fallback
+// survives for other tests.
 func resetOtel(t *testing.T) {
+	backend, active, fallback := otelBackend.Load(), otelActive.Load(), defaultOtelBackend
 	otelBackend.Store(nil)
 	otelActive.Store(nil)
+	defaultOtelBackend = nil
 	t.Cleanup(func() {
-		otelBackend.Store(nil)
-		otelActive.Store(nil)
+		otelBackend.Store(backend)
+		otelActive.Store(active)
+		defaultOtelBackend = fallback
 	})
 }
 
