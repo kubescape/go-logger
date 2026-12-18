@@ -101,6 +101,9 @@ func main(){
 
 #### Using otel
 
+`logger.InitOtel` configures OpenTelemetry with the uptrace setup and exports to `OTEL_COLLECTOR_SVC`; `logger.ShutdownOtel` flushes it.
+For the standard OTLP setup (`OTEL_EXPORTER_OTLP_ENDPOINT`, per-signal gating, credential headers), use `github.com/kubescape/go-logger/otelsetup` instead.
+
 Once you add this code you can start adding spans and use the slog or zap logger to send events attached to spans.
 * spans can be created as [manual instrumentation](https://opentelemetry.io/docs/instrumentation/go/manual/)
 * or with [instrumentation plugins](https://uptrace.dev/opentelemetry/instrumentations/?lang=go)
@@ -114,13 +117,16 @@ Once you add this code you can start adding spans and use the slog or zap logger
 package main
 
 import (
+    "net/url"
+    "os"
+
     logger "github.com/kubescape/go-logger"
     "go.opentelemetry.io/otel"
 )
 
 func main() {
     // configure otel
-    ctx := logger.InitOtel(logger.L(), "<service>", "<version>")
+    ctx := logger.InitOtel("<service>", "<version>", "<account>", "<cluster>", url.URL{Host: os.Getenv("OTEL_COLLECTOR_SVC")})
     defer logger.ShutdownOtel(ctx)
 
     // create a span
@@ -133,3 +139,20 @@ func main() {
     }
 }
 ```
+
+#### Smaller binaries: `-tags nouptrace`
+
+The uptrace distro links the OpenTelemetry SDK, the OTLP exporters and gRPC (about 8 MB in a binary that only logs).
+A program that does not need `logger.InitOtel`'s uptrace setup can leave all of it out by building with `-tags nouptrace`:
+
+```bash
+go build -tags nouptrace ./...
+```
+
+In such a build, `logger.InitOtel` logs a warning and configures nothing, unless the program opts back in by importing the uptrace setup once in its main package:
+
+```go
+import _ "github.com/kubescape/go-logger/uptracesetup" // registers the uptrace backend of logger.InitOtel
+```
+
+`uptracesetup.InitOtel` and `uptracesetup.ShutdownOtel` can also be called directly. A default build (no tag) needs none of this.
