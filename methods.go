@@ -14,8 +14,6 @@ import (
 	"github.com/kubescape/go-logger/prettylogger"
 	"github.com/kubescape/go-logger/structuredlogger"
 	"github.com/kubescape/go-logger/zaplogger"
-	"github.com/uptrace/uptrace-go/uptrace"
-	"go.opentelemetry.io/otel/attribute"
 )
 
 const (
@@ -122,13 +120,47 @@ func ListLoggersNames() []string {
 	return []string{prettylogger.LoggerName, structuredlogger.LoggerName, iconlogger.LoggerName, zaplogger.LoggerName, nonelogger.LoggerName}
 }
 
-// InitOtel configures OpenTelemetry to export data to OTEL_COLLECTOR_SVC using uptrace collector.
-// You have to set the env variable OTEL_COLLECTOR_SVC to enable otel.
-// It is required to call ShutdownOtel on the context at the end of the main.
+// OtelBackend is an OpenTelemetry setup that InitOtel and ShutdownOtel
+// delegate to.
+//
+// In a default build InitOtel falls back to the uptrace setup when no backend
+// is registered, so InitOtel and ShutdownOtel behave as they always have.
+// Building with -tags nouptrace leaves the uptrace distro, the OpenTelemetry
+// SDK and the OTLP exporters out of the root package; such a build gets the
+// uptrace setup only if it imports it explicitly:
+//
+//	import _ "github.com/kubescape/go-logger/uptracesetup"
+type OtelBackend struct {
+	Init     func(serviceName, version, accountId, clusterName string, collectorUrl url.URL) context.Context
+	Shutdown func(ctx context.Context)
+}
+
+var (
+	// otelBackend is the registered backend InitOtel uses.
+	otelBackend atomic.Pointer[OtelBackend]
+	// otelActive is the backend the last InitOtel call configured; ShutdownOtel
+	// stops that one, even if another backend was registered since.
+	otelActive atomic.Pointer[OtelBackend]
+)
+
+// RegisterOtelBackend sets the backend InitOtel and ShutdownOtel delegate to.
+// A later call replaces an earlier one. Backends call it from their init.
+func RegisterOtelBackend(backend OtelBackend) {
+	otelBackend.Store(&backend)
+}
+
+// InitOtel configures OpenTelemetry to export data to OTEL_COLLECTOR_SVC
+// through the registered OtelBackend or, when none is registered, the uptrace
+// setup in a default build. It is required to call ShutdownOtel on the context at the end of the
+// main.
+//
+// In a build with -tags nouptrace and no backend registered (no import of
+// github.com/kubescape/go-logger/uptracesetup), InitOtel logs a warning,
+// configures nothing and returns context.Background().
 //
 //	func main() {
 //	  // configure otel
-//	  ctx := logger.InitOtel(logger.L(), "<service>", "<version>")
+//	  ctx := logger.InitOtel("<service>", "<version>", "<account>", "<cluster>", url.URL{Host: os.Getenv("OTEL_COLLECTOR_SVC")})
 //	  defer logger.ShutdownOtel(ctx)
 //
 //	  // create a span
@@ -141,31 +173,23 @@ func ListLoggersNames() []string {
 //	  }
 //	}
 func InitOtel(serviceName, version, accountId, clusterName string, collectorUrl url.URL) context.Context {
-	ctx := context.Background()
-	if collectorUrl.Scheme == "" {
-		collectorUrl.Scheme = "http"
+	backend := otelBackend.Load()
+	if backend == nil {
+		backend = defaultOtelBackend
 	}
-	if collectorUrl.User == nil {
-		collectorUrl.User = url.User("t")
+	if backend == nil || backend.Init == nil {
+		L().Warning("logger.InitOtel: built with -tags nouptrace and no OpenTelemetry backend registered, telemetry is not configured; import _ \"github.com/kubescape/go-logger/uptracesetup\" in the main package")
+		return context.Background()
 	}
-	if collectorUrl.Path == "" {
-		collectorUrl.Path = "1"
-	}
-	attrs := []attribute.KeyValue{
-		attribute.String("account.id", accountId),
-		attribute.String("cluster.name", clusterName),
-	}
-
-	uptrace.ConfigureOpentelemetry(
-		uptrace.WithDSN(collectorUrl.String()),
-		uptrace.WithServiceName(serviceName),
-		uptrace.WithServiceVersion(version),
-		uptrace.WithResourceAttributes(attrs...),
-	)
-
-	return ctx
+	otelActive.Store(backend)
+	return backend.Init(serviceName, version, accountId, clusterName, collectorUrl)
 }
 
+// ShutdownOtel flushes and stops the backend that InitOtel configured, even if
+// another backend was registered since. It does nothing when InitOtel did not
+// configure a backend.
 func ShutdownOtel(ctx context.Context) {
-	uptrace.Shutdown(ctx)
+	if backend := otelActive.Swap(nil); backend != nil && backend.Shutdown != nil {
+		backend.Shutdown(ctx)
+	}
 }
