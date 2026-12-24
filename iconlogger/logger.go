@@ -65,11 +65,9 @@ func (il *IconLogger) Success(msg string, details ...helpers.IDetails) {
 	il.print(helpers.SuccessLevel, msg, details...)
 }
 func (il *IconLogger) Start(msg string, details ...helpers.IDetails) {
-	if !isSupported() {
+	if !il.startSpinner(il.writer, generateMessage(msg, details)) {
 		il.print(helpers.InfoLevel, msg, details...)
-		return
 	}
-	il.StartSpinner(il.writer, generateMessage(msg, details))
 }
 func (il *IconLogger) StopSuccess(msg string, details ...helpers.IDetails) {
 	if !il.stopSpinner(getSymbol("success") + generateMessage(msg, details) + "\n") {

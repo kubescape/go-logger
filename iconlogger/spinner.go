@@ -1,6 +1,7 @@
 package iconlogger
 
 import (
+	"fmt"
 	"os"
 	"time"
 
@@ -9,35 +10,54 @@ import (
 )
 
 func (il *IconLogger) StartSpinner(w *os.File, message string) {
+	il.startSpinner(w, message)
+}
+
+// startSpinner reports whether a spinner is active. Without one the message is not
+// shown, and the caller has to print it.
+func (il *IconLogger) startSpinner(w *os.File, message string) bool {
 	il.mutex.Lock()
 	defer il.mutex.Unlock()
 
 	if il.spinner != nil && il.spinner.Active() {
-		return
+		return true
 	}
-	if isSupported() {
-		il.spinner = spinnerpkg.New(spinnerpkg.CharSets[70], 100*time.Millisecond, spinnerpkg.WithWriterFile(w)) // Build our new spinner
-		il.spinner.Prefix = " "
-		il.spinner.Suffix = " " + message
-		il.spinner.Start()
+	if !isSupported() {
+		return false
 	}
+	il.spinner = spinnerpkg.New(spinnerpkg.CharSets[70], 100*time.Millisecond, spinnerpkg.WithWriterFile(w)) // Build our new spinner
+	il.spinner.Prefix = " "
+	il.spinner.Suffix = " " + message
+	il.spinner.Start()
+	if !il.spinner.Active() {
+		// The library does not start a spinner when w is not a terminal.
+		il.spinner = nil
+		return false
+	}
+	return true
 }
 
 func (il *IconLogger) StopSpinner(message string) {
 	il.stopSpinner(message)
 }
 
-// stopSpinner reports whether a spinner was active. Without one the message is not
-// printed, and the caller has to print it.
+// stopSpinner ends the spinner, also a paused one, so that nothing resumes it later.
+// It reports whether there was one. Without a spinner the message is not printed, and
+// the caller has to print it.
 func (il *IconLogger) stopSpinner(message string) bool {
 	il.mutex.Lock()
 	defer il.mutex.Unlock()
 
-	if il.spinner == nil || !il.spinner.Active() {
+	if il.spinner == nil {
 		return false
 	}
-	il.spinner.FinalMSG = message
-	il.spinner.Stop()
+	if il.spinner.Active() {
+		il.spinner.FinalMSG = message
+		il.spinner.Stop()
+	} else {
+		// Stop does nothing for a paused spinner.
+		fmt.Fprint(il.writer, message)
+	}
 	il.spinner = nil
 	return true
 }
