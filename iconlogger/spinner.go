@@ -24,15 +24,22 @@ func (il *IconLogger) StartSpinner(w *os.File, message string) {
 }
 
 func (il *IconLogger) StopSpinner(message string) {
+	il.stopSpinner(message)
+}
+
+// stopSpinner reports whether a spinner was active. Without one the message is not
+// printed, and the caller has to print it.
+func (il *IconLogger) stopSpinner(message string) bool {
 	il.mutex.Lock()
 	defer il.mutex.Unlock()
 
 	if il.spinner == nil || !il.spinner.Active() {
-		return
+		return false
 	}
 	il.spinner.FinalMSG = message
 	il.spinner.Stop()
 	il.spinner = nil
+	return true
 }
 
 func (il *IconLogger) PauseSpinner() {
