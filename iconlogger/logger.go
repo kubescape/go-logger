@@ -65,13 +65,19 @@ func (il *IconLogger) Success(msg string, details ...helpers.IDetails) {
 	il.print(helpers.SuccessLevel, msg, details...)
 }
 func (il *IconLogger) Start(msg string, details ...helpers.IDetails) {
-	il.StartSpinner(il.writer, generateMessage(msg, details))
+	if !il.startSpinner(il.writer, generateMessage(msg, details)) {
+		il.print(helpers.InfoLevel, msg, details...)
+	}
 }
 func (il *IconLogger) StopSuccess(msg string, details ...helpers.IDetails) {
-	il.StopSpinner(getSymbol("success") + generateMessage(msg, details) + "\n")
+	if !il.stopSpinner(getSymbol("success") + generateMessage(msg, details) + "\n") {
+		il.print(helpers.SuccessLevel, msg, details...)
+	}
 }
 func (il *IconLogger) StopError(msg string, details ...helpers.IDetails) {
-	il.StopSpinner(getSymbol("error") + generateMessage(msg, details) + "\n")
+	if !il.stopSpinner(getSymbol("error") + generateMessage(msg, details) + "\n") {
+		il.print(helpers.ErrorLevel, msg, details...)
+	}
 }
 
 func (il *IconLogger) TimedWrapper(funcName string, timeout time.Duration, task func()) {
